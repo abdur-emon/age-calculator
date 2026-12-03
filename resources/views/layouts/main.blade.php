@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="scroll-pt-20">
 
 <head>
     <meta charset="utf-8">
@@ -15,8 +15,9 @@
     <!-- Favicon -->
     <link rel="icon" type="image/png" href="{{ asset('images/logo.png') }}">
 
-    <!-- Vite Assets (pages without the calculator pass ['entries' => [...]] to skip app.ts) -->
-    @vite($entries ?? ['resources/css/app.css', 'resources/js/app.ts'])
+    <!-- Vite Assets (pages without the calculator pass ['entries' => [...]] to skip app.ts;
+         nav.ts (the mobile menu) and footer.ts (the footer's local "Today" dates) load on every page) -->
+    @vite([...($entries ?? ['resources/css/app.css', 'resources/js/app.ts']), 'resources/js/nav.ts', 'resources/js/footer.ts'])
 
     <!-- Without JavaScript the origin toggle can't work, so always show the origin date field. -->
     <noscript>
@@ -45,30 +46,13 @@
             style="animation-delay: 1.5s;"></div>
     </div>
 
-    <!-- Navigation Area -->
-    <nav
-        class="absolute top-0 w-full px-6 py-4 flex justify-between items-center gap-1.5 z-20 border-b border-white/5 bg-slate-950/50 backdrop-blur-md">
-        <a href="/" class="flex items-center gap-3 sm:gap-5 group">
-            <div
-                class="relative w-7 h-7 sm:w-8 sm:h-8 shrink-0 overflow-hidden rounded-sm border border-white/10 bg-white/5 backdrop-blur-xs group-hover:border-sky-500/50 transition-all duration-500">
-                <img src="{{ asset('images/logo.png') }}" alt=""
-                    class="w-full h-full object-contain p-1">
-            </div>
-            <!-- Below 360px wide only the logo icon shows (the name stays for screen readers). -->
-            <div
-                class="max-[359px]:sr-only text-sm sm:text-base md:text-lg font-black text-white tracking-wider sm:tracking-widest uppercase leading-tight sm:leading-6 md:leading-7">
-                Age Calculator
-            </div>
-        </a>
-
-        @yield('nav')
-    </nav>
+    <x-site-header />
 
     <main class="@yield('main-class', 'relative z-10 pt-20 pb-10')">
         @yield('content')
     </main>
 
-    @yield('footer')
+    <x-site-footer />
 </body>
 
 </html>

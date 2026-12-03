@@ -33,6 +33,9 @@
   /* rose */
   --color-rose-400: #fb7185;
   --color-rose-500: #f43f5e;
+
+  /* Footer surface: the same charcoal as Calendariums' footer, so it reads as separate from the navy page */
+  --color-night: #161615;
 }
 
 @layer base {

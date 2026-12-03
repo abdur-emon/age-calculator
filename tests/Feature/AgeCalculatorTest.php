@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Env;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
@@ -188,6 +189,78 @@ class AgeCalculatorTest extends TestCase
             ->assertCookieMissing(config('session.cookie'));
 
         $this->assertSame("User-agent: *\nDisallow:\n", $response->getContent());
+    }
+
+    public function test_site_footer_is_on_every_page(): void
+    {
+        foreach (['/', '/app'] as $page) {
+            $this->get($page)
+                ->assertOk()
+                ->assertSee('<nav aria-label="Footer"', false)
+                ->assertSee('Ask AI about Age Calculator')
+                ->assertSee('https://claude.ai/new?q=What%20is%20Age%20Calculator', false)
+                ->assertSee('action="'.route('calculator').'" method="get"', false)
+                ->assertSee('id="footer-date" name="date" type="date" required', false)
+                ->assertSee('href="https://abduremon.com/" target="_blank" rel="noopener"', false)
+                ->assertSee('Designed and developed by')
+                ->assertDontSee('Developed_by');
+        }
+
+        // The calculator keeps its keyboard hint; the old per-page footers are gone.
+        $this->get('/app')->assertSee('Focus_Input_Buffer');
+        $this->assertSame(1, substr_count($this->get('/app')->getContent(), '<footer'));
+    }
+
+    public function test_site_header_marks_the_current_page_and_has_a_mobile_menu(): void
+    {
+        foreach (['/' => 'Home', '/app' => 'Calculator'] as $page => $current) {
+            $html = $this->get($page)->assertOk()
+                ->assertSee('<nav aria-label="Main"', false)
+                ->assertSee('id="menu-toggle" type="button" aria-label="Open menu" aria-controls="mobile-menu" aria-expanded="false"', false)
+                ->assertSee('<nav id="mobile-menu" aria-label="Main" class="hidden', false)
+                ->assertSee('Calculate a date')
+                ->assertDontSee('INITIALIZE_APP')
+                ->getContent();
+
+            // Desktop and mobile menus each mark only the current page.
+            $this->assertSame(2, substr_count($html, 'aria-current="page"'));
+            $this->assertMatchesRegularExpression('/aria-current="page"[^>]*>\s*'.$current.'\b/', $html);
+            $this->assertSame(1, substr_count($html, '<header'));
+        }
+
+        // Off the calculator the call to action opens it; on it, the link jumps to the date field.
+        $this->get('/')->assertSee('href="'.route('calculator').'"', false);
+        $this->get('/app')->assertSee('href="#target-date"', false);
+    }
+
+    public function test_footer_today_facts_and_links_follow_the_date(): void
+    {
+        CarbonImmutable::setTestNow('2026-12-04 15:00:00');
+
+        try {
+            $response = $this->get('/');
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+
+        $response->assertSeeInOrder(['4 December 2026', '338 of 365', 'Week 49', 'Q4 2026'])
+            ->assertSee('data-fact="year">2026</span> Age Calculator', false);
+
+        foreach ([
+            'today' => '2026-12-04', 'startOfYear' => '2026-01-01', 'weekStart' => '2026-11-30',
+            'quarterStart' => '2026-10-01', 'newYear' => '2027-01-01', 'nextLeap' => '2028-02-29',
+            'nextDecade' => '2030-01-01',
+        ] as $key => $date) {
+            $response->assertSee('href="'.route('calculator', ['date' => $date]).'" data-fact-date="'.$key.'"', false);
+        }
+    }
+
+    public function test_footer_date_form_submits_to_the_calculator(): void
+    {
+        $this->get(route('calculator', ['date' => '2000-01-01']))
+            ->assertOk()
+            ->assertSee('value="2000-01-01"', false)
+            ->assertSee('ago');
     }
 
     public function test_calculate_endpoint_returns_json(): void
