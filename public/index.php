@@ -1,12 +1,7 @@
 <?php
 
+use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
-
-// Suppress deprecation warnings in development
-// These are PHP 8.5 warnings from Laravel's database config
-// They will be fixed in future Laravel versions
-error_reporting(E_ALL & ~E_DEPRECATED);
-ini_set('display_errors', '0');
 
 define('LARAVEL_START', microtime(true));
 
@@ -19,5 +14,7 @@ if (file_exists($maintenance = __DIR__.'/../storage/framework/maintenance.php'))
 require __DIR__.'/../vendor/autoload.php';
 
 // Bootstrap Laravel and handle the request...
-(require_once __DIR__.'/../bootstrap/app.php')
-    ->handleRequest(Request::capture());
+/** @var Application $app */
+$app = require_once __DIR__.'/../bootstrap/app.php';
+
+$app->handleRequest(Request::capture());
