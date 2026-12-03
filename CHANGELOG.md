@@ -7,7 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-04
+
+### Added
+- **New site header** on every page, laid out like
+  [Calendariums](https://calendariums.necessarythings.dev/)' header and styled for this site. It
+  replaces the old bar (a tiny logo next to an all-caps name, with only `INITIALIZE_APP` on the right
+  on the landing page and nothing on the calculator).
+  - Brand: the logo as a full tile next to "Age **Calculator**".
+  - Laptop and up: pill menu (Home, Calculator, How it works, Source code), with the current page
+    highlighted, plus a "Calculate a date →" button. On the calculator that button puts the cursor in
+    the date field instead of reloading.
+  - Below 1024px: a menu button opens the same links. `nav.ts` (1.2 kB) closes the menu on Escape,
+    an outside click, or a link.
+  - The header stays at the top while scrolling.
+- **New site footer** on every page, on its own charcoal background (the same `#161615` as
+  Calendariums) so it isn't mistaken for the main navigation. It is built on the same structure as
+  [Calendariums](https://calendariums.necessarythings.dev/)' footer and styled for this site:
+  - About + "Ask AI about Age Calculator" (ChatGPT, Claude, Grok, Perplexity), next to a
+    "Calculate any date" form (works without JavaScript) and four "Today" tiles (date, day of the
+    year, ISO week, quarter), each linking to that calculation.
+  - Link columns: Explore, Count down (New Year, next leap day, next decade), Look back
+    (historic dates), and "Count from a decade" shortcuts.
+  - Highlights row and a "Designed and developed by Abdur Rahman Emon" credit.
+  - The server renders the date facts for its own date; `footer.ts` (1.5 kB) switches them to
+    the visitor's local date. PHP and TypeScript give identical results for every day from 1900
+    to 2200. It replaces the two separate per-page footers.
+  - Inter's 500 weight is now declared (same font file), so medium text no longer renders as regular.
+
 ### Changed
+- Version badges (landing page, footer, README) bumped to **v2.1**.
+- **README rewritten for the public repository.** Real screenshots replace the stock photo. New
+  sections: how to use the calculator and link to a result, the calculation rules with worked
+  examples, an FAQ (leap-day birthdays, time zones, date range, offline use, browsers), privacy and
+  cookies, the JSON API's fields and errors, production environment settings, contributing and
+  security reporting. The site's "How it works" links point to its new
+  `#how-the-calculation-works` section.
+- Added the `LICENSE` file (MIT). `composer.json` and the README already declared MIT, but the
+  repository had no licence text.
 - **Stack upgrade.**
   - PHP `^8.2` → `^8.4.1` (tested on 8.4 and 8.6); Laravel 11 → 13.43; Symfony 7 → 8.1; PHPUnit 11 → 13.
   - Vite 6 → 8.3; `laravel-vite-plugin` 1 → 3.2; TypeScript 5.9 → 6.0; Tailwind CSS 3.4 → 4.3.
@@ -45,7 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Built assets: CSS 44.8 → 37.9 kB, JS 10.0 → 8.7 kB, font CSS 4.0 → 2.9 kB.
 - `composer.json` now carries the project's own name and description instead of the Laravel
   skeleton's.
-- Test count grew from 11 to 36.
+- Test count grew from 11 to 51.
 
 ### Fixed
 - **Saved inputs are restored.** Visiting `/app` without query parameters now restores the
