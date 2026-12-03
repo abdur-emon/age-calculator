@@ -178,6 +178,18 @@ class AgeCalculatorTest extends TestCase
         $this->assertFalse(Route::has('storage.local.upload'));
     }
 
+    public function test_robots_txt_is_served_as_plain_text_without_cookies(): void
+    {
+        $response = $this->get('/robots.txt');
+
+        $response->assertOk()
+            ->assertHeader('Content-Type', 'text/plain; charset=UTF-8')
+            ->assertCookieMissing('XSRF-TOKEN')
+            ->assertCookieMissing(config('session.cookie'));
+
+        $this->assertSame("User-agent: *\nDisallow:\n", $response->getContent());
+    }
+
     public function test_calculate_endpoint_returns_json(): void
     {
         $this->postJson('/calculate', ['date' => '2030-01-01', 'from' => '2025-01-01'])

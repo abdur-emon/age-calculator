@@ -45,7 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Built assets: CSS 44.8 → 37.9 kB, JS 10.0 → 8.7 kB, font CSS 4.0 → 2.9 kB.
 - `composer.json` now carries the project's own name and description instead of the Laravel
   skeleton's.
-- Test count grew from 11 to 35.
+- Test count grew from 11 to 36.
 
 ### Fixed
 - **Saved inputs are restored.** Visiting `/app` without query parameters now restores the
@@ -119,6 +119,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   21:9, 32:9, 4K); everything at 360px and wider renders pixel-identical to before.
 - The warning icon next to long error messages no longer gets squeezed (down to 4px wide on
   phones); it keeps its 16px size.
+- **`/robots.txt` returned 404 on the live site** because the host's deploy didn't publish the
+  static `public/robots.txt`. Laravel now serves it from a route (plain text, cached for a day,
+  no session cookies), so it no longer depends on a file being present on the server.
 
 ### Removed
 - Unused Laravel Breeze scaffolding (`ProfileUpdateRequest`, `AppLayout`, `GuestLayout`,
