@@ -6,11 +6,11 @@
     'required' => false,
 ])
 
-<div class="space-y-2 relative group">
-    <label for="{{ $id }}" class="block text-xs font-mono text-sky-400 mb-2 uppercase tracking-widest pl-1">
+<div class="space-y-2 group">
+    <label for="{{ $id }}" class="block text-xs font-mono text-sky-400 uppercase tracking-widest pl-1">
         {{ $label }}
         @if($required)
-            <span class="text-rose-500 animate-pulse-glow">*</span>
+            <span class="text-rose-500" aria-hidden="true">*</span>
         @endif
     </label>
     <div class="relative">
@@ -21,9 +21,8 @@
             name="{{ $name }}"
             value="{{ $value }}"
             {{ $required ? 'required' : '' }}
-            onkeydown="return (event.ctrlKey || event.metaKey || /^[0-9]$/.test(event.key) || ['Backspace', 'Tab', 'Enter', 'Delete', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '-', '/'].includes(event.key))"
-            class="futuristic-input w-full px-4 py-3 pr-10 rounded-sm font-mono text-sm tracking-wide focus:outline-none focus:ring-0 placeholder-slate-500"
-            aria-label="{{ $label }}"
+            onkeydown="return event.ctrlKey || event.metaKey || event.altKey || String(event.key).length !== 1 || /[0-9.\/-]/.test(event.key)"
+            class="futuristic-input w-full px-4 py-3 pr-10 rounded-xs font-mono text-sm tracking-wide focus:outline-hidden"
         />
         <!-- Custom Calendar Icon Overlay -->
         <div class="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-sky-500/50 group-focus-within:text-sky-400 transition-colors">

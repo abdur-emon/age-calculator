@@ -1,103 +1,92 @@
-import './bootstrap';
 import { calculateAge, isValidDateString } from '@/utils/ageCalculator';
 import { getInitialState, saveState, clearState } from '@/utils/state';
-import type { AppState, AgeResult } from '@/types';
+import type { AgeResult } from '@/types';
 
-declare global {
-  interface Window {
-    __INITIAL_STATE__?: AppState;
-  }
-}
+// Same output as PHP's number_format() used in the server-rendered view.
+const integerFormat = new Intl.NumberFormat('en-US');
+const weeksFormat = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Every element below is rendered by resources/views/age-calculator/index.blade.php. */
+const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 class AgeCalculatorApp {
-  private state: AppState;
+  /** The result currently on screen (used by Copy and Share). */
+  private result: AgeResult | null = null;
 
-  // DOM Elements
-  private form: HTMLFormElement;
-  private targetDateInput: HTMLInputElement;
-  private fromDateInput: HTMLInputElement;
-  private useFromDateCheckbox: HTMLInputElement;
-  private fromDateContainer: HTMLElement;
-  private resultContainer: HTMLElement;
-  private errorContainer: HTMLElement | null;
-  private errorMessage: HTMLElement | null;
-
-  // Auth only elements
-  private resetButton: HTMLButtonElement | null;
-  private copyButton: HTMLButtonElement | null;
-  private shareButton: HTMLButtonElement | null;
+  private form = byId<HTMLFormElement>('date-form');
+  private targetDateInput = byId<HTMLInputElement>('target-date');
+  private fromDateInput = byId<HTMLInputElement>('from-date');
+  private useFromDateCheckbox = byId<HTMLInputElement>('use-from-date');
+  private fromDateContainer = byId('from-date-container');
+  private resultContainer = byId('result-container');
+  private errorContainer = byId('error-container');
+  private errorMessage = byId('error-message');
+  private announcer = byId('sr-announcer');
 
   constructor() {
-    this.state = window.__INITIAL_STATE__ || getInitialState();
-
-    this.form = document.getElementById('date-form') as HTMLFormElement;
-    this.targetDateInput = document.getElementById('target-date') as HTMLInputElement;
-    this.fromDateInput = document.getElementById('from-date') as HTMLInputElement;
-    this.useFromDateCheckbox = document.getElementById('use-from-date') as HTMLInputElement;
-    this.fromDateContainer = document.getElementById('from-date-container') as HTMLElement;
-    this.resultContainer = document.getElementById('result-container') as HTMLElement;
-
-    this.resetButton = document.getElementById('reset-button') as HTMLButtonElement | null;
-    this.copyButton = document.getElementById('copy-button') as HTMLButtonElement | null;
-    this.shareButton = document.getElementById('share-button') as HTMLButtonElement | null;
-    this.errorContainer = document.getElementById('error-container');
-    this.errorMessage = document.getElementById('error-message');
-
-    this.init();
+    this.setupEventListeners();
+    this.restoreState();
   }
 
-  private init(): void {
-    // app.ts is loaded on every page (incl. the landing page), but the
-    // calculator form only exists on the /app view. Bail out cleanly when
-    // it's absent so we don't throw on pages without the form.
-    if (!this.form) {
+  /**
+   * Fill the form from the URL parameters (or, failing that, the saved cookies)
+   * and recalculate locally. This restores saved inputs on a bare /app visit, and
+   * re-computes a server-rendered result against the visitor's local "today"
+   * (the server only knows its own timezone).
+   */
+  private restoreState(): void {
+    const { targetDate, fromDate } = getInitialState();
+    if (!targetDate) {
       return;
     }
 
-    this.setupEventListeners();
+    this.targetDateInput.value = targetDate;
+
+    if (fromDate) {
+      this.useFromDateCheckbox.checked = true;
+      this.fromDateContainer.classList.remove('hidden');
+      this.fromDateInput.value = fromDate;
+    }
+
+    this.handleCalculate(false);
   }
 
   private setupEventListeners(): void {
+    // Calculations only run on form submit (the PROCESS button), never on input.
     this.form.addEventListener('submit', (e) => {
       e.preventDefault();
       this.handleCalculate();
     });
 
-    this.useFromDateCheckbox.addEventListener('change', () => {
-      this.toggleFromDate();
-    });
+    this.useFromDateCheckbox.addEventListener('change', () => this.toggleFromDate());
 
     document.addEventListener('keydown', (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+      // toLowerCase: Caps Lock reports "K"; Shift/Alt combos are left to the browser.
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         this.targetDateInput.focus();
       }
     });
 
-    // Automatic calculations removed as per request.
-    // Calculations only trigger on form submit (Process button).
-
-    if (this.resetButton) {
-      this.resetButton.addEventListener('click', () => this.handleReset());
-    }
-
-    if (this.copyButton) {
-      this.copyButton.addEventListener('click', () => this.handleCopy());
-    }
-
-    if (this.shareButton) {
-      this.shareButton.addEventListener('click', () => this.handleShare());
-    }
+    byId('reset-button').addEventListener('click', () => this.handleReset());
+    byId('copy-button').addEventListener('click', () => this.handleCopy());
+    byId('share-button').addEventListener('click', () => this.handleShare());
   }
 
-  private handleCalculate(): void {
+  /** @param announce false for the silent recalculation on page load */
+  private handleCalculate(announce: boolean = true): void {
     const targetDate = this.targetDateInput.value;
-    const fromDate = this.useFromDateCheckbox.checked && this.fromDateInput.value
-      ? this.fromDateInput.value
-      : null;
+    const useFromDate = this.useFromDateCheckbox.checked;
+    const fromDate = useFromDate && this.fromDateInput.value ? this.fromDateInput.value : null;
 
-    if (!targetDate || !isValidDateString(targetDate)) {
+    if (!isValidDateString(targetDate)) {
       this.showError('Target date is required and must be a valid temporal coordinate.');
+      return;
+    }
+
+    // An enabled-but-empty origin would silently fall back to "today".
+    if (useFromDate && !fromDate) {
+      this.showError('Custom origin date is enabled but empty. Enter a date or untick the option.');
       return;
     }
 
@@ -109,179 +98,174 @@ class AgeCalculatorApp {
     try {
       this.hideError();
       const result = calculateAge(targetDate, fromDate || undefined);
-
-      this.state.targetDate = targetDate;
-      this.state.fromDate = fromDate;
-      this.state.result = result;
-
-      saveState({
-        targetDate,
-        fromDate,
-      });
-
+      this.result = result;
+      saveState({ targetDate, fromDate });
       this.updateUI(result);
+
+      if (announce) {
+        this.announce(`Result: ${result.humanReadable}.`);
+      }
     } catch (err) {
+      // Not expected after the checks above; kept so an unforeseen bug shows a message.
       console.error('Calculation Error:', err);
       this.showError('CRITICAL_TEMPORAL_ERROR: Coordinates are out of bounds or mathematically impossible.');
     }
   }
 
   private showError(message: string): void {
-    if (this.errorContainer && this.errorMessage) {
-      this.errorMessage.textContent = message;
-      this.errorContainer.classList.remove('hidden');
-      this.resultContainer.classList.add('hidden');
-    }
+    this.errorMessage.textContent = message;
+    this.errorContainer.classList.remove('hidden');
+    this.resultContainer.classList.add('hidden');
+    this.announce(message);
   }
 
   private hideError(): void {
-    if (this.errorContainer) {
-      this.errorContainer.classList.add('hidden');
-    }
+    this.errorContainer.classList.add('hidden');
+  }
+
+  /** Read a message out via the polite live region (#sr-announcer). */
+  private announce(message: string): void {
+    // Clear first so the same message twice in a row is still announced.
+    this.announcer.textContent = '';
+    window.setTimeout(() => {
+      this.announcer.textContent = message;
+    }, 50);
+  }
+
+  /** Swap a button label for a moment (e.g. "Copied!"), then restore it. */
+  private flashLabel(id: string, message: string): void {
+    const label = byId(id);
+
+    // Remember the real label once, so rapid clicks never "restore" to "Copied!".
+    label.dataset.originalText ??= label.textContent ?? '';
+    window.clearTimeout(Number(label.dataset.timer));
+
+    label.textContent = message;
+    this.announce(message);
+    label.dataset.timer = String(window.setTimeout(() => {
+      label.textContent = label.dataset.originalText ?? '';
+    }, 2000));
   }
 
   private updateUI(result: AgeResult): void {
     this.resultContainer.classList.remove('hidden');
 
-    const humanReadable = document.getElementById('human-readable');
-    if (humanReadable) humanReadable.textContent = result.humanReadable;
+    byId('human-readable').textContent = result.humanReadable;
 
-    const directionText = document.getElementById('direction-text');
-    if (directionText) {
-      if (result.direction === 'past') {
-        directionText.textContent = 'In the past';
-      } else if (result.direction === 'future') {
-        directionText.textContent = 'In the future';
-      } else {
-        directionText.textContent = 'Right now';
-      }
-    }
+    // Labels live in the server-rendered markup (data-label-past|future|same)
+    // so the server render and client updates always show the same text.
+    const directionText = byId('direction-text');
+    const key = `label${result.direction.charAt(0).toUpperCase()}${result.direction.slice(1)}`;
+    directionText.textContent = directionText.dataset[key] ?? result.direction;
 
-    this.updateElement('years', result.years.toString());
-    this.updateElement('months', result.months.toString());
-    this.updateElement('days', result.days.toString());
+    byId('years').textContent = result.years.toString();
+    byId('months').textContent = result.months.toString();
+    byId('days').textContent = result.days.toString();
 
-    this.updateElement('total-days', result.totalDays.toLocaleString());
-    this.updateElement('total-weeks', result.totalWeeks.toLocaleString());
-    this.updateElement('total-hours', result.totalHours.toLocaleString());
-    this.updateElement('total-seconds', result.totalSeconds.toLocaleString());
-  }
-
-  private updateElement(id: string, value: string): void {
-    const element = document.getElementById(id);
-    if (element) {
-      element.textContent = value;
-    }
+    byId('total-days').textContent = integerFormat.format(result.totalDays);
+    byId('total-weeks').textContent = weeksFormat.format(result.totalWeeks);
+    byId('total-hours').textContent = integerFormat.format(result.totalHours);
+    byId('total-seconds').textContent = integerFormat.format(result.totalSeconds);
   }
 
   private toggleFromDate(): void {
     if (this.useFromDateCheckbox.checked) {
       this.fromDateContainer.classList.remove('hidden');
-    } else {
-      this.fromDateContainer.classList.add('hidden');
-      this.fromDateInput.value = '';
-      this.state.fromDate = null;
-      saveState({ fromDate: null });
+      return;
     }
+
+    this.fromDateContainer.classList.add('hidden');
+    this.fromDateInput.value = '';
+    saveState({ fromDate: null });
+
+    // The shown result was measured from the old origin; hide it so it can't be
+    // copied or shared with a link that no longer contains that origin.
+    this.result = null;
+    this.resultContainer.classList.add('hidden');
+    this.hideError();
   }
 
   private handleReset(): void {
-    clearState();
+    clearState(); // also removes the query parameters from the URL
 
-    // Clear inputs
     this.targetDateInput.value = '';
     this.fromDateInput.value = '';
     this.useFromDateCheckbox.checked = false;
     this.fromDateContainer.classList.add('hidden');
     this.hideError();
 
-    // Reset state
-    this.state = getInitialState();
-
-    // Hide results
+    this.result = null;
     this.resultContainer.classList.add('hidden');
-
-    // Remove query params from URL without reload
-    window.history.pushState({}, '', window.location.pathname);
+    this.announce('Form reset.');
   }
 
   private async handleCopy(): Promise<void> {
-    if (!this.state.result) return;
+    const result = this.result;
+    if (!result) return;
 
-    const textToCopy = `${this.state.result.humanReadable}\n\n` +
+    const textToCopy = `${result.humanReadable}\n\n` +
       `Breakdown:\n` +
-      `- ${this.state.result.years} Years\n` +
-      `- ${this.state.result.months} Months\n` +
-      `- ${this.state.result.days} Days\n\n` +
+      `- ${result.years} Years\n` +
+      `- ${result.months} Months\n` +
+      `- ${result.days} Days\n\n` +
       `Totals:\n` +
-      `- ${this.state.result.totalDays.toLocaleString()} Days\n` +
-      `- ${this.state.result.totalWeeks.toLocaleString()} Weeks\n` +
-      `- ${this.state.result.totalHours.toLocaleString()} Hours`;
+      `- ${integerFormat.format(result.totalDays)} Days\n` +
+      `- ${weeksFormat.format(result.totalWeeks)} Weeks\n` +
+      `- ${integerFormat.format(result.totalHours)} Hours\n` +
+      `- ${integerFormat.format(result.totalSeconds)} Seconds`;
 
     try {
+      // navigator.clipboard is undefined on plain-HTTP origins; that throws here too.
       await navigator.clipboard.writeText(textToCopy);
-      const copyText = document.getElementById('copy-text');
-      if (copyText) {
-        const originalText = copyText.textContent;
-        copyText.textContent = 'Copied!';
-        setTimeout(() => {
-          copyText.textContent = originalText;
-        }, 2000);
-      }
+      this.flashLabel('copy-text', 'Copied!');
     } catch (err) {
       console.error('Failed to copy text: ', err);
+      this.flashLabel('copy-text', 'Copy failed');
     }
   }
 
   private async handleShare(): Promise<void> {
     const url = window.location.href;
-    const title = 'Age Calculator Result';
-    let text = 'Check out this date calculation!';
-    if (this.state.result) {
-      text = this.state.result.humanReadable;
-    }
 
     const fallbackToClipboard = async () => {
       try {
         await navigator.clipboard.writeText(url);
-        const shareText = document.getElementById('share-text');
-        if (shareText) {
-          const originalText = shareText.textContent;
-          shareText.textContent = 'Link Copied!';
-          setTimeout(() => {
-            shareText.textContent = originalText;
-          }, 2000);
-        }
+        this.flashLabel('share-text', 'Link Copied!');
       } catch (err) {
         console.error('Failed to copy link: ', err);
+        this.flashLabel('share-text', 'Copy failed');
       }
     };
 
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title,
-          text,
-          url,
-        });
-      } catch (err) {
-        // If user cancelled, don't fallback, just ignore
-        if (err instanceof Error && err.name === 'AbortError') {
-          return;
-        }
-        // For other errors, try fallback to clipboard
+    if (!navigator.share) {
+      await fallbackToClipboard();
+      return;
+    }
+
+    try {
+      await navigator.share({
+        title: 'Age Calculator Result',
+        text: this.result?.humanReadable ?? 'Check out this date calculation!',
+        url,
+      });
+    } catch (err) {
+      // The user closed the share sheet: do nothing. Any other failure: copy the link instead.
+      if (!(err instanceof Error && err.name === 'AbortError')) {
         await fallbackToClipboard();
       }
-    } else {
-      await fallbackToClipboard();
     }
   }
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => {
+// app.ts is only loaded by the calculator page, but stay safe if it is ever included elsewhere.
+const start = () => {
+  if (document.getElementById('date-form')) {
     new AgeCalculatorApp();
-  });
+  }
+};
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', start);
 } else {
-  new AgeCalculatorApp();
+  start();
 }

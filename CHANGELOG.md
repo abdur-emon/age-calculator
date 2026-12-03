@@ -5,6 +5,132 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- **Stack upgrade.**
+  - PHP `^8.2` → `^8.4.1` (tested on 8.4 and 8.6); Laravel 11 → 13.43; Symfony 7 → 8.1; PHPUnit 11 → 13.
+  - Vite 6 → 8.3; `laravel-vite-plugin` 1 → 3.2; TypeScript 5.9 → 6.0; Tailwind CSS 3.4 → 4.3.
+    Node.js 22.12+ is now required.
+  - Versions follow a 14-day release cooldown on mature lines (stable releases only); security fixes
+    are the exception. TypeScript stays on 6.0 because 7.0 is a full compiler rewrite with a single
+    stable release so far. npm ranges allow patch updates only, and Composer resolves for PHP 8.4.1.
+  - `public/index.php`, `artisan` and `phpunit.xml` were refreshed from the Laravel 13 skeleton.
+  - CSRF exclusion now uses Laravel 13's `preventRequestForgery(except: [...])`.
+- **Tailwind 4 migration.** The config moved into `resources/css/app.css` (`@theme`, `@source`);
+  `tailwind.config.js` and `postcss.config.js` were deleted. Renamed utilities were
+  updated, and v3 spacing/line-height behaviour pinned. The Tailwind 3 hex palette is kept for the
+  colors in use, so the UI renders pixel-identical to before the upgrade.
+- **Self-hosted fonts.** Inter and JetBrains Mono are downloaded at build time by
+  `laravel-vite-plugin` and served from `/build` via the `@fonts` directive, so there are no
+  requests to Google Fonts.
+- **`deploy.sh`.** Checks PHP and Node versions, installs production dependencies only
+  (`--no-dev`, `npm ci`), creates a production `.env` (`APP_DEBUG=false`) on the first run and
+  never overwrites an existing one, then builds and caches.
+- **Sessions use the `array` driver.** The app stores no session data; the `file` driver wrote one
+  file per cookieless request to `storage/framework/sessions`, so a request loop could fill the disk.
+- New `composer setup`, `composer dev`, `composer test` and `npm run typecheck` scripts.
+- **Live domain: https://age-calculator.necessarythings.dev.** `deploy.sh` writes it as `APP_URL`
+  (with `SESSION_SECURE_COOKIE=true`) when it creates `.env`, and warns if an existing `.env`
+  differs. In production all URLs are built from `APP_URL`, so assets stay `https://` behind a
+  TLS-terminating proxy and a spoofed `Host` header can't change them.
+- **Leaner repo.**
+  - `config/` holds only what differs from Laravel's defaults (`cache.php`, `filesystems.php`,
+    `queue.php`, `session.php`, trimmed to those keys); `.env.example` lists only the settings the app reads.
+  - The landing page now extends the shared layout instead of duplicating it, and no longer
+    loads the calculator script. The result fade-in CSS moved from an inline `<style>` into `app.css`.
+  - `@tailwindcss/forms` was replaced by the four date-field rules it still contributed
+    (pixel-identical). Unused colour shades, font weights and no-op utility classes were removed.
+  - `logo.png` (41.4 → 33.6 kB) and `favicon.ico` (3.4 → 1.5 kB) were re-encoded losslessly.
+  - Built assets: CSS 44.8 → 37.9 kB, JS 10.0 → 8.7 kB, font CSS 4.0 → 2.9 kB.
+- `composer.json` now carries the project's own name and description instead of the Laravel
+  skeleton's.
+- Test count grew from 11 to 35.
+
+### Fixed
+- **Saved inputs are restored.** Visiting `/app` without query parameters now restores the
+  last target and origin dates from cookies and recalculates. Previously the cookies were
+  written but never read. Cookie names changed from `howlong_*` to `age_calc_*`; legacy
+  cookies are removed automatically.
+- **Server and browser always agree.** The PHP service and the TypeScript util now share one
+  explicit algorithm (strict calendar dates, whole months without overflow, then days),
+  cross-checked during development over 5,700+ date pairs in seven timezones (a one-off
+  harness, not part of the test suite). This fixes month-end and
+  leap-day mismatches (e.g. 2000-02-29 → 2023-01-28 showed 22y 11m 0d in the browser instead
+  of 22y 10m 30d), DST hour/second totals off by one, and wrong spans across days some zones
+  skipped (Kiribati 1994-12-31, Samoa 2011-12-30).
+- **Local "today".** The browser recalculates on load, so links without `from` reflect the
+  visitor's local date instead of the server's UTC date.
+- **Direction labels.** The browser no longer replaces `ARCHIVED_RECORD` / `PROJECTED_EVENT` /
+  `CURRENT_STATE` with different text after recalculating; labels come from the markup.
+  Number formatting now matches the server (e.g. `1.00` weeks).
+- **Crash on array query parameters.** `/app?date[]=x` returned a 500; it is now ignored.
+- **Strict date validation.** Relative phrases (`tomorrow`, `+5 years`) and impossible dates
+  (`2025-02-30`, which used to become March 2) are rejected on the server and the client.
+- **`POST /calculate` works.** It returned 419 (CSRF) to every caller. It is now a stateless
+  JSON endpoint without CSRF, and always returns JSON `422` errors.
+- **Form works without JavaScript.** The form submits `date`/`from` to `/app` as a GET, and the
+  origin-date field is shown when JavaScript is off (its toggle needs JavaScript).
+- **No database required.** Sessions use the `array` driver, the cache `file` and the queue
+  `sync`; the unused migrations and the migrate step in `deploy.sh` were removed.
+- **Error suppression removed from `public/index.php`.** The real cause, the deprecated
+  `PDO::MYSQL_ATTR_SSL_CA` constant on PHP 8.5+, is gone (Laravel 13's defaults use `Pdo\Mysql`).
+- **`php artisan test` runs again.** It aborted on the missing `tests/Unit` directory; the
+  service tests now live there.
+- **Assets.** `favicon.ico` was an empty file and `logo.png` was a JPEG; both are now real
+  ICO/PNG files.
+- The calculator page has its own `<title>` (the `$title` layout variable was never set).
+- **Accessibility.**
+  - Looping and flickering animations stop when the OS requests reduced motion.
+  - Results, errors and copy/share feedback are announced through a polite live region.
+  - The custom checkbox shows a focus ring, and clicking the middle of it now toggles it (the
+    hidden checkmark used to swallow the click).
+  - All text meets WCAG AA contrast: brighter small labels, subtitle and footers.
+  - The required `*` is visible (it was pulsing at 10–20% opacity).
+  - The page has a `<main>` landmark; the decorative logo has `alt=""`.
+- **Date fields no longer block standard keys** (Escape, Home/End, PageUp/PageDown, F5, the `.`
+  separator); only letters are filtered.
+- **"Custom origin" edge cases.** Unticking it hides the result that was measured from the old
+  origin, so it can't be shared with a link that no longer contains that origin. Ticking it but
+  leaving it empty shows an error instead of silently using today.
+- **Reset** no longer adds a duplicate browser-history entry.
+- **Copy / Share** labels no longer get stuck on "Copied!" after quick repeat clicks; failures
+  show "Copy failed". Copied text now includes total seconds.
+- `CMD/CTRL+K` works with Caps Lock on; the footer hint now says `CMD/CTRL`.
+- Date cookies are marked `Secure` on HTTPS.
+- Unused signed `/storage/{path}` routes are no longer registered (`'serve' => false`).
+- **Deploys on hosting panels no longer fail with "SQLite needs its database file created".**
+  Panel deploy scripts run `php artisan migrate`, which needs `database/database.sqlite`, and a
+  panel-generated `.env` with Laravel's stock `SESSION_DRIVER`/`CACHE_STORE`/`QUEUE_CONNECTION=database`
+  made every page return 500. The `database/` folder is back (empty), `deploy.sh` creates the empty
+  SQLite file, and sessions/cache/queue are fixed to `array`/`file`/`sync` in `config/`.
+- **Glass card blur.** The card's `backdrop-filter` was lost in the build (only the `-webkit-`
+  copy survived, which Chrome ignores); it now applies.
+- Focusing or hovering anything in the calculator card no longer lights up the date fields'
+  accent bars and the result's top glow (a stray `group` class on the card).
+- The landing-page heading no longer contains `<div>` elements (invalid inside `<h1>`).
+- The landing-page "INITIALIZE_APP" glitch effect works again (Tailwind's `hover:` prefix on a
+  custom class never generated CSS).
+- **Small phones (under 360px wide, e.g. 320px iPhone SE / Galaxy Fold).** The landing heading
+  "CALCULATOR" was wider than the screen, which pushed the whole hero past the right edge and cut
+  off text and the button. The heading now steps down to `text-4xl` there, and the nav shows only
+  the logo icon (the name stays for screen readers) so it can't collide with `INITIALIZE_APP`.
+  Checked on 30 screen sizes from 280px to 5120px (phones, landscape, tablets, 5:4, 16:9, 16:10,
+  21:9, 32:9, 4K); everything at 360px and wider renders pixel-identical to before.
+- The warning icon next to long error messages no longer gets squeezed (down to 4px wide on
+  phones); it keeps its 16px size.
+
+### Removed
+- Unused Laravel Breeze scaffolding (`ProfileUpdateRequest`, `AppLayout`, `GuestLayout`,
+  `User` model, factory, seeder, migrations) and the `laravel/breeze` dev dependency.
+- Unused `alpinejs`, `axios` and `date-fns` packages, plus `resources/js/app.js` and
+  `resources/js/bootstrap.js`. The JS bundle shrank from 50.9 kB to 8.7 kB.
+- Laravel Sail, Tinker, Faker, Mockery, `@tailwindcss/forms`, `autoprefixer`, `postcss` and
+  `@types/node`, plus the unused `float-slow` animation.
+- Empty or unused files: `AppServiceProvider`, the base `Controller`, `routes/console.php`
+  (the `inspire` command), the old migrations, and the `app`, `auth`, `database`, `logging`,
+  `mail` and `services` config files (Laravel's built-in defaults apply).
+
 ## [2.0.0] - 2026-05-31
 
 ### Changed

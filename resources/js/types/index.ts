@@ -1,3 +1,5 @@
+export type Direction = 'past' | 'future' | 'same';
+
 export interface AgeResult {
   years: number;
   months: number;
@@ -6,12 +8,12 @@ export interface AgeResult {
   totalWeeks: number;
   totalHours: number;
   totalSeconds: number;
-  direction: 'past' | 'future' | 'same';
+  direction: Direction;
   humanReadable: string;
 }
 
+/** The inputs restored on load and saved to cookies + URL. */
 export interface AppState {
   targetDate: string | null;
   fromDate: string | null;
-  result: AgeResult | null;
 }
